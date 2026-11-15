@@ -1,0 +1,56 @@
+[
+  {
+    "name": "КПІ, корпус 1",
+    "address": "Берестейський проспект, 37",
+    "latitude": 50.4496,
+    "longitude": 30.4601,
+    "pricePerKwh": 8.9,
+    "ports": [
+      {"name": "Порт A", "connector": "Type 2", "maxPowerKw": 22.0, "status": "FREE"},
+      {"name": "Порт B", "connector": "Type 2", "maxPowerKw": 22.0, "status": "FREE"}
+    ]
+  },
+  {
+    "name": "Ocean Plaza",
+    "address": "вул. Антоновича, 176",
+    "latitude": 50.4116,
+    "longitude": 30.5225,
+    "pricePerKwh": 15.4,
+    "ports": [
+      {"name": "Порт A", "connector": "CCS", "maxPowerKw": 150.0, "status": "BUSY"},
+      {"name": "Порт B", "connector": "CCS", "maxPowerKw": 150.0, "status": "FREE"}
+    ]
+  },
+  {
+    "name": "Лівобережна",
+    "address": "вул. Микільсько-Слобідська, 2",
+    "latitude": 50.4514,
+    "longitude": 30.5983,
+    "pricePerKwh": 12.2,
+    "ports": [
+      {"name": "Порт A", "connector": "CHAdeMO", "maxPowerKw": 50.0, "status": "FREE"},
+      {"name": "Порт B", "connector": "Type 2", "maxPowerKw": 22.0, "status": "FREE"}
+    ]
+  },
+  {
+    "name": "Академмістечко",
+    "address": "просп. Академіка Палладіна, 16",
+    "latitude": 50.4648,
+    "longitude": 30.3552,
+    "pricePerKwh": 7.5,
+    "ports": [
+      {"name": "Порт A", "connector": "Type 2", "maxPowerKw": 11.0, "status": "FAULT"}
+    ]
+  },
+  {
+    "name": "ВДНГ",
+    "address": "просп. Академіка Глушкова, 1",
+    "latitude": 50.3824,
+    "longitude": 30.4776,
+    "pricePerKwh": 11.5,
+    "ports": [
+      {"name": "Порт A", "connector": "CCS", "maxPowerKw": 120.0, "status": "FREE"},
+      {"name": "Порт B", "connector": "Type 2", "maxPowerKw": 22.0, "status": "FREE"}
+    ]
+  }
+]

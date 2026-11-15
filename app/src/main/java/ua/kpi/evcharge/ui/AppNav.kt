@@ -20,6 +20,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import ua.kpi.evcharge.ui.screens.HistoryScreen
+import ua.kpi.evcharge.ui.screens.MapScreen
 import ua.kpi.evcharge.ui.screens.StationDetailScreen
 import ua.kpi.evcharge.ui.screens.StationsScreen
 import ua.kpi.evcharge.ui.screens.StatsScreen
@@ -31,7 +32,12 @@ fun AppNav(viewModel: EvViewModel) {
     val message by viewModel.message.collectAsState()
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
-    val tabs = listOf("stations" to "Станції", "history" to "Історія", "stats" to "Статистика")
+    val tabs = listOf(
+        "stations" to "Станції",
+        "map" to "Мапа",
+        "history" to "Історія",
+        "stats" to "Статистика"
+    )
 
     LaunchedEffect(message) {
         val text = message ?: return@LaunchedEffect
@@ -69,6 +75,9 @@ fun AppNav(viewModel: EvViewModel) {
         ) {
             composable("stations") {
                 StationsScreen(viewModel) { id -> nav.navigate("station/$id") }
+            }
+            composable("map") {
+                MapScreen(viewModel) { id -> nav.navigate("station/$id") }
             }
             composable("history") { HistoryScreen(viewModel) }
             composable("stats") { StatsScreen(viewModel) }

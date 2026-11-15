@@ -14,7 +14,30 @@ data class ChargingStation(
     val maxPowerKw: Double,
     val pricePerKwh: Double,
     val status: String,
-    val availablePorts: Int
+    val availablePorts: Int,
+    val latitude: Double = 50.4501,
+    val longitude: Double = 30.5234
+)
+
+@Entity(
+    tableName = "ports",
+    foreignKeys = [
+        ForeignKey(
+            entity = ChargingStation::class,
+            parentColumns = ["id"],
+            childColumns = ["stationId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("stationId")]
+)
+data class ChargePort(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val stationId: Long,
+    val name: String,
+    val connector: String,
+    val maxPowerKw: Double,
+    val status: String
 )
 
 @Entity(
@@ -40,5 +63,6 @@ data class ChargingSession(
     val energyKwh: Double = 0.0,
     val costUah: Double = 0.0,
     val avgPowerKw: Double = 0.0,
-    val state: String
+    val state: String,
+    val portId: Long = 0
 )

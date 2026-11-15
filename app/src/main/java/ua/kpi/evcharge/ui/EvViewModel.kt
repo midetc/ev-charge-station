@@ -14,10 +14,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ua.kpi.evcharge.EvApp
+import ua.kpi.evcharge.data.ChargePort
 import ua.kpi.evcharge.data.ChargingSession
 import ua.kpi.evcharge.data.ChargingStation
 import ua.kpi.evcharge.data.StationRepository
 import ua.kpi.evcharge.domain.ChargeMath
+import ua.kpi.evcharge.domain.SessionCsv
 import ua.kpi.evcharge.domain.SessionState
 import ua.kpi.evcharge.domain.StationStatus
 import ua.kpi.evcharge.notify.ChargeNotifier
@@ -46,11 +48,13 @@ class EvViewModel(
     val message: StateFlow<String?> = _message
 
     init {
-        viewModelScope.launch { repository.seedIfEmpty() }
+        viewModelScope.launch { repository.prepare() }
         viewModelScope.launch { tickLoop() }
     }
 
     fun stationFlow(id: Long) = repository.observeStation(id)
+    fun portsFlow(stationId: Long) = repository.observePorts(stationId)
+    fun allPortsFlow() = repository.observeAllPorts()
 
     fun clearMessage() {
         _message.value = null
@@ -76,25 +80,41 @@ class EvViewModel(
         }
     }
 
-    fun startCharge(station: ChargingStation, startSoc: Int, targetSoc: Int, batteryKwh: Double) {
+    fun startCharge(station: ChargingStation, port: ChargePort, startSoc: Int, targetSoc: Int, batteryKwh: Double) {
         viewModelScope.launch {
             gate.withLock {
                 if (repository.getActive() != null) {
                     _message.value = "Уже є активна сесія"
                     return@withLock
                 }
-                if (station.status != StationStatus.FREE) {
-                    _message.value = "Станція недоступна: ${StationStatus.label(station.status)}"
+                if (port.status != StationStatus.FREE) {
+                    _message.value = "Порт недоступний: ${StationStatus.label(port.status)}"
                     return@withLock
                 }
                 if (batteryKwh <= 0.0 || targetSoc <= startSoc || startSoc !in 0..100 || targetSoc !in 1..100) {
                     _message.value = "Перевірте заряд батареї і межі SOC"
                     return@withLock
                 }
-                repository.startSession(station, startSoc, targetSoc, batteryKwh)
+                repository.startSession(station, port, startSoc, targetSoc, batteryKwh)
                 _powerHistory.value = emptyList()
             }
         }
+    }
+
+    fun refreshCatalog() {
+        viewModelScope.launch {
+            try {
+                val added = repository.refreshCatalog()
+                _message.value = if (added == 0) "Нових станцій у каталозі немає" else "Додано станцій: $added"
+            } catch (error: Exception) {
+                _message.value = "Каталог не прочитано: ${error.message ?: "помилка мережі"}"
+            }
+        }
+    }
+
+    fun sessionsCsv(): String {
+        val names = stations.value.associate { it.id to it.name }
+        return SessionCsv.build(sessions.value, names)
     }
 
     fun stopCharge() {
@@ -105,8 +125,7 @@ class EvViewModel(
                     session.copy(
                         state = SessionState.STOPPED,
                         finishedAt = System.currentTimeMillis()
-                    ),
-                    StationStatus.FREE
+                    )
                 )
             }
         }
@@ -118,14 +137,16 @@ class EvViewModel(
             gate.withLock {
                 val session = repository.getActive() ?: return@withLock
                 val station = repository.getStation(session.stationId) ?: return@withLock
-                val next = ChargeMath.advance(session, station, 1.0)
+                val port = repository.getPort(session.portId)
+                val cap = port?.maxPowerKw ?: station.maxPowerKw
+                val next = ChargeMath.advance(session, cap, station.pricePerKwh, 1.0)
                 _powerHistory.value = (_powerHistory.value + next.avgPowerKw.toFloat()).takeLast(60)
                 if (ChargeMath.reachedTarget(next)) {
                     val done = next.copy(
                         state = SessionState.DONE,
                         finishedAt = System.currentTimeMillis()
                     )
-                    repository.finishSession(done, StationStatus.FREE)
+                    repository.finishSession(done)
                     notifier.finished(station.name, done.energyKwh, done.costUah)
                 } else {
                     repository.updateSession(next)

@@ -2,73 +2,79 @@ package ua.kpi.evcharge.data
 
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
+import ua.kpi.evcharge.domain.PortRollup
 import ua.kpi.evcharge.domain.SessionState
 import ua.kpi.evcharge.domain.StationStatus
+import ua.kpi.evcharge.remote.CatalogMerge
+import ua.kpi.evcharge.remote.RemoteStation
+import ua.kpi.evcharge.remote.StationCatalogApi
 
-class StationRepository(private val db: AppDatabase) {
+class StationRepository(
+    private val db: AppDatabase,
+    private val catalog: StationCatalogApi
+) {
     private val stations = db.stationDao()
     private val sessions = db.sessionDao()
+    private val ports = db.portDao()
 
     fun observeStations(): Flow<List<ChargingStation>> = stations.observeAll()
     fun observeStation(id: Long): Flow<ChargingStation?> = stations.observeById(id)
     fun observeSessions(): Flow<List<ChargingSession>> = sessions.observeAll()
     fun observeActive(): Flow<ChargingSession?> = sessions.observeActive()
+    fun observePorts(stationId: Long): Flow<List<ChargePort>> = ports.observeForStation(stationId)
+    fun observeAllPorts(): Flow<List<ChargePort>> = ports.observeAll()
 
     suspend fun getStation(id: Long): ChargingStation? = stations.getById(id)
     suspend fun getActive(): ChargingSession? = sessions.getActive()
+    suspend fun getPort(id: Long): ChargePort? = if (id == 0L) null else ports.getById(id)
 
-    suspend fun seedIfEmpty() {
+    suspend fun prepare() {
         if (stations.count() > 0) return
-        val demo = listOf(
-            ChargingStation(
-                name = "КПІ, корпус 1",
-                address = "Берестейський проспект, 37",
-                connector = "Type 2",
-                maxPowerKw = 22.0,
-                pricePerKwh = 8.90,
-                status = StationStatus.FREE,
-                availablePorts = 2
-            ),
-            ChargingStation(
-                name = "Ocean Plaza",
-                address = "вул. Антоновича, 176",
-                connector = "CCS",
-                maxPowerKw = 150.0,
-                pricePerKwh = 15.40,
-                status = StationStatus.BUSY,
-                availablePorts = 1
-            ),
-            ChargingStation(
-                name = "Лівобережна",
-                address = "вул. Микільсько-Слобідська, 2",
-                connector = "CHAdeMO",
-                maxPowerKw = 50.0,
-                pricePerKwh = 12.20,
-                status = StationStatus.FREE,
-                availablePorts = 2
-            ),
-            ChargingStation(
-                name = "Академмістечко",
-                address = "просп. Академіка Палладіна, 16",
-                connector = "Type 2",
-                maxPowerKw = 11.0,
-                pricePerKwh = 7.50,
-                status = StationStatus.FAULT,
-                availablePorts = 0
-            )
-        )
-        demo.forEach { stations.insert(it) }
+        demoStations().forEach { (station, portList) -> insertWithPorts(station, portList) }
+    }
+
+    suspend fun refreshCatalog(): Int {
+        val fresh = CatalogMerge.missing(stations.names().toSet(), catalog.stations())
+        fresh.forEach { remote ->
+            insertWithPorts(remote.toStation(), remote.toPorts())
+        }
+        return fresh.size
     }
 
     suspend fun saveStation(station: ChargingStation) {
-        if (station.id == 0L) stations.insert(station) else stations.update(station)
+        if (station.id == 0L) {
+            val placed = station.copy(
+                latitude = if (station.latitude == 0.0) 50.45 else station.latitude,
+                longitude = if (station.longitude == 0.0) 30.52 else station.longitude
+            )
+            insertWithPorts(
+                placed,
+                listOf(
+                    ChargePort(
+                        stationId = 0,
+                        name = "Порт 1",
+                        connector = placed.connector,
+                        maxPowerKw = placed.maxPowerKw,
+                        status = StationStatus.FREE
+                    )
+                )
+            )
+        } else {
+            stations.update(station)
+        }
     }
 
     suspend fun deleteStation(station: ChargingStation) {
         stations.delete(station)
     }
 
-    suspend fun startSession(station: ChargingStation, startSoc: Int, targetSoc: Int, batteryKwh: Double): Long {
+    suspend fun startSession(
+        station: ChargingStation,
+        port: ChargePort,
+        startSoc: Int,
+        targetSoc: Int,
+        batteryKwh: Double
+    ): Long {
         return db.withTransaction {
             val id = sessions.insert(
                 ChargingSession(
@@ -77,10 +83,13 @@ class StationRepository(private val db: AppDatabase) {
                     startSoc = startSoc,
                     targetSoc = targetSoc,
                     batteryKwh = batteryKwh,
-                    state = SessionState.ACTIVE
+                    state = SessionState.ACTIVE,
+                    portId = port.id,
+                    avgPowerKw = port.maxPowerKw
                 )
             )
-            stations.update(station.copy(status = StationStatus.CHARGING))
+            ports.update(port.copy(status = StationStatus.CHARGING))
+            rewriteStationStatus(station.id)
             id
         }
     }
@@ -89,11 +98,101 @@ class StationRepository(private val db: AppDatabase) {
         sessions.update(session)
     }
 
-    suspend fun finishSession(session: ChargingSession, nextStatus: String) {
+    suspend fun finishSession(session: ChargingSession) {
         db.withTransaction {
             sessions.update(session)
-            val station = stations.getById(session.stationId) ?: return@withTransaction
-            stations.update(station.copy(status = nextStatus))
+            val port = if (session.portId == 0L) null else ports.getById(session.portId)
+            if (port != null && port.status == StationStatus.CHARGING) {
+                ports.update(port.copy(status = StationStatus.FREE))
+            }
+            rewriteStationStatus(session.stationId)
         }
+    }
+
+    private suspend fun rewriteStationStatus(stationId: Long) {
+        val station = stations.getById(stationId) ?: return
+        val all = ports.forStation(stationId)
+        stations.update(
+            station.copy(
+                status = PortRollup.status(all),
+                availablePorts = PortRollup.freeCount(all),
+                connector = all.firstOrNull()?.connector ?: station.connector,
+                maxPowerKw = all.maxOfOrNull { it.maxPowerKw } ?: station.maxPowerKw
+            )
+        )
+    }
+
+    private suspend fun insertWithPorts(station: ChargingStation, portList: List<ChargePort>) {
+        val id = stations.insert(
+            station.copy(
+                status = PortRollup.status(portList),
+                availablePorts = PortRollup.freeCount(portList),
+                connector = portList.firstOrNull()?.connector ?: station.connector,
+                maxPowerKw = portList.maxOfOrNull { it.maxPowerKw } ?: station.maxPowerKw
+            )
+        )
+        portList.forEach { ports.insert(it.copy(stationId = id)) }
+    }
+
+    private fun demoStations(): List<Pair<ChargingStation, List<ChargePort>>> {
+        return listOf(
+            place("КПІ, корпус 1", "Берестейський проспект, 37", 50.4496, 30.4601, 8.90) to listOf(
+                port("Порт A", "Type 2", 22.0, StationStatus.FREE),
+                port("Порт B", "Type 2", 22.0, StationStatus.FREE)
+            ),
+            place("Ocean Plaza", "вул. Антоновича, 176", 50.4116, 30.5225, 15.40) to listOf(
+                port("Порт A", "CCS", 150.0, StationStatus.BUSY),
+                port("Порт B", "CCS", 150.0, StationStatus.FREE)
+            ),
+            place("Лівобережна", "вул. Микільсько-Слобідська, 2", 50.4514, 30.5983, 12.20) to listOf(
+                port("Порт A", "CHAdeMO", 50.0, StationStatus.FREE),
+                port("Порт B", "Type 2", 22.0, StationStatus.FREE)
+            ),
+            place("Академмістечко", "просп. Академіка Палладіна, 16", 50.4648, 30.3552, 7.50) to listOf(
+                port("Порт A", "Type 2", 11.0, StationStatus.FAULT)
+            )
+        )
+    }
+
+    private fun place(name: String, address: String, lat: Double, lon: Double, price: Double) = ChargingStation(
+        name = name,
+        address = address,
+        connector = "Type 2",
+        maxPowerKw = 22.0,
+        pricePerKwh = price,
+        status = StationStatus.FREE,
+        availablePorts = 1,
+        latitude = lat,
+        longitude = lon
+    )
+
+    private fun port(name: String, connector: String, power: Double, status: String) = ChargePort(
+        stationId = 0,
+        name = name,
+        connector = connector,
+        maxPowerKw = power,
+        status = status
+    )
+
+    private fun RemoteStation.toStation() = ChargingStation(
+        name = name,
+        address = address,
+        connector = ports.firstOrNull()?.connector ?: "CCS",
+        maxPowerKw = ports.maxOfOrNull { it.maxPowerKw } ?: 0.0,
+        pricePerKwh = pricePerKwh,
+        status = StationStatus.FREE,
+        availablePorts = ports.size,
+        latitude = latitude,
+        longitude = longitude
+    )
+
+    private fun RemoteStation.toPorts() = ports.map {
+        ChargePort(
+            stationId = 0,
+            name = it.name,
+            connector = it.connector,
+            maxPowerKw = it.maxPowerKw,
+            status = it.status
+        )
     }
 }

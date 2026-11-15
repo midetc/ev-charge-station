@@ -13,8 +13,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,8 +35,17 @@ import java.util.Locale
 @Composable
 fun StationsScreen(viewModel: EvViewModel, onOpen: (Long) -> Unit) {
     val stations by viewModel.stations.collectAsState()
+    val ports by viewModel.allPortsFlow().collectAsState(initial = emptyList())
     var editing by remember { mutableStateOf<ChargingStation?>(null) }
     var showDialog by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val shown = stations.filter { station ->
+        val needle = query.trim()
+        needle.isEmpty() ||
+            station.name.contains(needle, true) ||
+            station.address.contains(needle, true) ||
+            station.connector.contains(needle, true)
+    }
 
     Scaffold(
         floatingActionButton = {
@@ -59,9 +70,22 @@ fun StationsScreen(viewModel: EvViewModel, onOpen: (Long) -> Unit) {
                     "Оберіть вільний порт, щоб почати сесію зарядки.",
                     color = MaterialTheme.colorScheme.secondary
                 )
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    label = { Text("Пошук за назвою або адресою") },
+                    singleLine = true
+                )
+                TextButton(onClick = viewModel::refreshCatalog) { Text("Оновити каталог") }
             }
-            items(stations, key = { it.id }) { station ->
-                StationCard(station) { onOpen(station.id) }
+            items(shown, key = { it.id }) { station ->
+                val free = ports.count { it.stationId == station.id && it.status == StationStatus.FREE }
+                val total = ports.count { it.stationId == station.id }
+                StationCard(station, free, total) { onOpen(station.id) }
+            }
+            if (shown.isEmpty()) {
+                item { Text("Нічого не знайдено.") }
             }
         }
     }
@@ -79,7 +103,7 @@ fun StationsScreen(viewModel: EvViewModel, onOpen: (Long) -> Unit) {
 }
 
 @Composable
-private fun StationCard(station: ChargingStation, onClick: () -> Unit) {
+private fun StationCard(station: ChargingStation, freePorts: Int, totalPorts: Int, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -88,7 +112,7 @@ private fun StationCard(station: ChargingStation, onClick: () -> Unit) {
             }
             Text(station.address, style = MaterialTheme.typography.bodyMedium)
             Text(
-                "${station.connector} · ${format(station.maxPowerKw)} кВт · ${format(station.pricePerKwh)} грн/кВт·год",
+                "${station.connector} · до ${format(station.maxPowerKw)} кВт · вільно $freePorts з $totalPorts · ${format(station.pricePerKwh)} грн/кВт·год",
                 style = MaterialTheme.typography.bodyMedium
             )
         }

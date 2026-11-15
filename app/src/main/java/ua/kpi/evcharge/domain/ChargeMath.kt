@@ -20,9 +20,9 @@ object ChargeMath {
         return session.startSoc + session.energyKwh / session.batteryKwh * 100.0
     }
 
-    fun deliveredPowerKw(station: ChargingStation, socNow: Double): Double {
+    fun deliveredPowerKw(maxPowerKw: Double, socNow: Double): Double {
         val factor = if (socNow >= TAPER_FROM_SOC) TAPER_FACTOR else 1.0
-        return station.maxPowerKw * factor
+        return maxPowerKw * factor
     }
 
     /**
@@ -41,9 +41,13 @@ object ChargeMath {
     fun voltage(connector: String): Double = if (connector == "Type 2") AC_VOLTAGE else DC_VOLTAGE
 
     fun advance(session: ChargingSession, station: ChargingStation, seconds: Double): ChargingSession {
+        return advance(session, station.maxPowerKw, station.pricePerKwh, seconds)
+    }
+
+    fun advance(session: ChargingSession, maxPowerKw: Double, pricePerKwh: Double, seconds: Double): ChargingSession {
         val socNow = soc(session)
         if (socNow >= session.targetSoc || seconds <= 0.0) return session
-        val power = deliveredPowerKw(station, socNow)
+        val power = deliveredPowerKw(maxPowerKw, socNow)
         var energy = session.energyKwh + energyKwh(power, seconds / 3600.0)
         var nextSoc = session.startSoc + energy / session.batteryKwh * 100.0
         if (nextSoc > session.targetSoc) {
@@ -52,16 +56,16 @@ object ChargeMath {
         }
         return session.copy(
             energyKwh = energy,
-            costUah = costUah(energy, station.pricePerKwh),
+            costUah = costUah(energy, pricePerKwh),
             avgPowerKw = power
         )
     }
 
-    fun etaMinutes(session: ChargingSession, station: ChargingStation): Int {
+    fun etaMinutes(session: ChargingSession, maxPowerKw: Double): Int {
         val socNow = soc(session)
         val remainKwh = ((session.targetSoc - socNow) / 100.0) * session.batteryKwh
         if (remainKwh <= 0.0) return 0
-        val power = deliveredPowerKw(station, socNow).coerceAtLeast(0.1)
+        val power = deliveredPowerKw(maxPowerKw, socNow).coerceAtLeast(0.1)
         return ((remainKwh / power) * 60.0).toInt().coerceAtLeast(0)
     }
 

@@ -29,6 +29,30 @@ interface StationDao {
 
     @Delete
     suspend fun delete(station: ChargingStation)
+
+    @Query("SELECT name FROM stations")
+    suspend fun names(): List<String>
+}
+
+@Dao
+interface PortDao {
+    @Query("SELECT * FROM ports WHERE stationId = :stationId ORDER BY id")
+    fun observeForStation(stationId: Long): Flow<List<ChargePort>>
+
+    @Query("SELECT * FROM ports")
+    fun observeAll(): Flow<List<ChargePort>>
+
+    @Query("SELECT * FROM ports WHERE stationId = :stationId ORDER BY id")
+    suspend fun forStation(stationId: Long): List<ChargePort>
+
+    @Query("SELECT * FROM ports WHERE id = :id")
+    suspend fun getById(id: Long): ChargePort?
+
+    @Insert
+    suspend fun insert(port: ChargePort): Long
+
+    @Update
+    suspend fun update(port: ChargePort)
 }
 
 @Dao

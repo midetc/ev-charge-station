@@ -78,7 +78,9 @@ fun StationDialog(
                         maxPowerKw = power.replace(',', '.').toDoubleOrNull() ?: 0.0,
                         pricePerKwh = price.replace(',', '.').toDoubleOrNull() ?: -1.0,
                         status = initial?.status ?: StationStatus.FREE,
-                        availablePorts = initial?.availablePorts ?: 1
+                        availablePorts = initial?.availablePorts ?: 1,
+                        latitude = initial?.latitude ?: 50.4501,
+                        longitude = initial?.longitude ?: 30.5234
                     )
                 )
             }) { Text("Зберегти") }

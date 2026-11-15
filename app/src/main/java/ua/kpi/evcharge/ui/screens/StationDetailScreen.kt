@@ -24,10 +24,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ua.kpi.evcharge.data.ChargePort
 import ua.kpi.evcharge.domain.ChargeMath
 import ua.kpi.evcharge.domain.StationStatus
 import ua.kpi.evcharge.ui.EvViewModel
 import ua.kpi.evcharge.ui.components.PowerChart
+import ua.kpi.evcharge.ui.components.statusColor
 
 @Composable
 fun StationDetailScreen(stationId: Long, viewModel: EvViewModel, onBack: () -> Unit) {
@@ -39,7 +41,11 @@ fun StationDetailScreen(stationId: Long, viewModel: EvViewModel, onBack: () -> U
     var startSoc by remember { mutableStateOf("20") }
     var targetSoc by remember { mutableStateOf("80") }
     var battery by remember { mutableStateOf("60") }
+    val ports by viewModel.portsFlow(stationId).collectAsState(initial = emptyList())
+    var selectedPortId by remember(stationId) { mutableStateOf<Long?>(null) }
+    val selected = ports.firstOrNull { it.id == selectedPortId } ?: ports.firstOrNull { it.status == StationStatus.FREE }
     val mine = active?.takeIf { it.stationId == stationId }
+    val livePort = ports.firstOrNull { it.id == mine?.portId }
 
     Column(
         Modifier
@@ -55,18 +61,20 @@ fun StationDetailScreen(stationId: Long, viewModel: EvViewModel, onBack: () -> U
 
         if (mine != null) {
             val soc = ChargeMath.soc(mine)
-            val amps = ChargeMath.currentAmps(mine.avgPowerKw, current.connector)
+            val connector = livePort?.connector ?: current.connector
+            val cap = livePort?.maxPowerKw ?: current.maxPowerKw
+            val amps = ChargeMath.currentAmps(mine.avgPowerKw, connector)
             val minutes = ((System.currentTimeMillis() - mine.startedAt) / 60000).toInt()
             Text("${soc.toInt()}%", fontSize = 48.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             LinearProgressIndicator(
                 progress = { (soc / 100.0).toFloat().coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Ціль ${mine.targetSoc}% · залишилось близько ${ChargeMath.etaMinutes(mine, current)} хв")
+            Text("Ціль ${mine.targetSoc}% · ${livePort?.name ?: "порт"} · залишилось близько ${ChargeMath.etaMinutes(mine, cap)} хв")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Metric("Потужність", "${format(mine.avgPowerKw)} кВт")
                 Metric("Струм", "${format(amps)} А")
-                Metric("Напруга", "${ChargeMath.voltage(current.connector).toInt()} В")
+                Metric("Напруга", "${ChargeMath.voltage(connector).toInt()} В")
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Metric("Енергія", "${format(mine.energyKwh)} кВт·год")
@@ -79,15 +87,27 @@ fun StationDetailScreen(stationId: Long, viewModel: EvViewModel, onBack: () -> U
                 Text("Зупинити")
             }
         } else {
+            Text("Порти", fontWeight = FontWeight.SemiBold)
+            if (ports.isEmpty()) {
+                Text("У цієї станції ще немає портів.")
+            }
+            ports.forEach { item ->
+                PortRow(item, selected = item.id == selected?.id) {
+                    selectedPortId = item.id
+                }
+            }
             Text("Параметри сесії", fontWeight = FontWeight.SemiBold)
             OutlinedTextField(startSoc, { startSoc = it }, label = { Text("Початковий SOC, %") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(targetSoc, { targetSoc = it }, label = { Text("Цільовий SOC, %") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(battery, { battery = it }, label = { Text("Ємність батареї, кВт·год") }, modifier = Modifier.fillMaxWidth())
-            val canStart = current.status == StationStatus.FREE && active == null
+            val port = selected
+            val canStart = port != null && port.status == StationStatus.FREE && active == null
             Button(
                 onClick = {
+                    if (port == null) return@Button
                     viewModel.startCharge(
                         current,
+                        port,
                         startSoc.toIntOrNull() ?: -1,
                         targetSoc.toIntOrNull() ?: -1,
                         battery.replace(',', '.').toDoubleOrNull() ?: 0.0
@@ -95,13 +115,15 @@ fun StationDetailScreen(stationId: Long, viewModel: EvViewModel, onBack: () -> U
                 },
                 enabled = canStart,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Почати зарядку") }
+            ) { Text(if (port == null) "Немає порту" else "Почати на ${port.name}") }
             if (!canStart) {
                 val why = when {
                     active != null -> "Спочатку завершіть іншу сесію"
-                    current.status == StationStatus.BUSY -> "Усі порти зайняті"
-                    current.status == StationStatus.FAULT -> "Станція несправна"
-                    else -> "Станція зараз недоступна"
+                    port == null -> "Оберіть порт"
+                    port.status == StationStatus.BUSY -> "Цей порт зайнятий"
+                    port.status == StationStatus.FAULT -> "Цей порт несправний"
+                    port.status == StationStatus.CHARGING -> "Цей порт уже заряджає"
+                    else -> "Порт зараз недоступний"
                 }
                 Text(why, color = MaterialTheme.colorScheme.error)
             }
@@ -117,6 +139,17 @@ fun StationDetailScreen(stationId: Long, viewModel: EvViewModel, onBack: () -> U
             ) { Text("Видалити станцію") }
         }
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Назад") }
+    }
+}
+
+@Composable
+private fun PortRow(port: ChargePort, selected: Boolean, onClick: () -> Unit) {
+    val mark = if (selected) "●" else "○"
+    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("$mark ${port.name} · ${port.connector} · ${format(port.maxPowerKw)} кВт")
+            Text(StationStatus.label(port.status), color = statusColor(port.status))
+        }
     }
 }
 
