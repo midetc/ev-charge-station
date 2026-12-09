@@ -31,6 +31,43 @@ class StationRepository(
     suspend fun prepare() {
         if (stations.count() > 0) return
         demoStations().forEach { (station, portList) -> insertWithPorts(station, portList) }
+        seedHistory()
+    }
+
+    private suspend fun seedHistory() {
+        seedFinished("КПІ, корпус 1", startSoc = 25, targetSoc = 70, energy = 12.4, cost = 110.4, hoursAgo = 26)
+        seedFinished("Ocean Plaza", startSoc = 18, targetSoc = 80, energy = 28.6, cost = 440.4, hoursAgo = 8)
+        seedFinished("Лівобережна", startSoc = 40, targetSoc = 90, energy = 19.2, cost = 234.2, hoursAgo = 2)
+    }
+
+    private suspend fun seedFinished(
+        stationName: String,
+        startSoc: Int,
+        targetSoc: Int,
+        energy: Double,
+        cost: Double,
+        hoursAgo: Int
+    ) {
+        val station = stations.getByName(stationName) ?: return
+        val port = ports.forStation(station.id).firstOrNull { it.status != StationStatus.FAULT }
+            ?: ports.forStation(station.id).firstOrNull()
+            ?: return
+        val started = System.currentTimeMillis() - hoursAgo * 3_600_000L
+        sessions.insert(
+            ChargingSession(
+                stationId = station.id,
+                startedAt = started,
+                finishedAt = started + 35 * 60_000L,
+                startSoc = startSoc,
+                targetSoc = targetSoc,
+                batteryKwh = 60.0,
+                energyKwh = energy,
+                costUah = cost,
+                avgPowerKw = port.maxPowerKw,
+                state = SessionState.DONE,
+                portId = port.id
+            )
+        )
     }
 
     suspend fun refreshCatalog(): Int {

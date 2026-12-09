@@ -32,6 +32,9 @@ interface StationDao {
 
     @Query("SELECT name FROM stations")
     suspend fun names(): List<String>
+
+    @Query("SELECT * FROM stations WHERE name = :name LIMIT 1")
+    suspend fun getByName(name: String): ChargingStation?
 }
 
 @Dao
