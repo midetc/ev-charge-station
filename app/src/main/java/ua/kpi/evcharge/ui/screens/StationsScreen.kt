@@ -67,7 +67,7 @@ fun StationsScreen(viewModel: EvViewModel, onOpen: (Long) -> Unit) {
             item {
                 Text("Станції", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "Оберіть вільний порт, щоб почати сесію зарядки.",
+                    "Оберіть вільний порт. «Оновити каталог» дописує станції з мережі.",
                     color = MaterialTheme.colorScheme.secondary
                 )
                 OutlinedTextField(

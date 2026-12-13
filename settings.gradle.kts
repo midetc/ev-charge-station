@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "EvCharge"
-include(":app")
+include(":app", ":core", ":server")

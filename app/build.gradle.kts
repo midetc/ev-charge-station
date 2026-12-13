@@ -1,8 +1,23 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+}
+
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun localOrEnv(name: String): String {
+    val fromFile = localProperties.getProperty(name)?.trim().orEmpty()
+    val value = if (fromFile.isNotEmpty()) fromFile else System.getenv(name)?.trim().orEmpty()
+    return value.replace("\\", "").replace("\"", "")
 }
 
 android {
@@ -16,6 +31,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "OCM_API_KEY", "\"${localOrEnv("OCM_API_KEY")}\"")
     }
 
     buildTypes {
@@ -39,6 +55,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -60,6 +77,7 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.gson)
     implementation(libs.okhttp)
+    implementation(project(":core"))
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
 }

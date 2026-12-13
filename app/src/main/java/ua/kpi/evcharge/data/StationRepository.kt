@@ -2,16 +2,16 @@ package ua.kpi.evcharge.data
 
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
+import ua.kpi.evcharge.catalog.CatalogMerge
+import ua.kpi.evcharge.catalog.CatalogSource
+import ua.kpi.evcharge.catalog.RemoteStation
 import ua.kpi.evcharge.domain.PortRollup
 import ua.kpi.evcharge.domain.SessionState
 import ua.kpi.evcharge.domain.StationStatus
-import ua.kpi.evcharge.remote.CatalogMerge
-import ua.kpi.evcharge.remote.RemoteStation
-import ua.kpi.evcharge.remote.StationCatalogApi
 
 class StationRepository(
     private val db: AppDatabase,
-    private val catalog: StationCatalogApi
+    private val catalog: CatalogSource
 ) {
     private val stations = db.stationDao()
     private val sessions = db.sessionDao()
@@ -70,8 +70,10 @@ class StationRepository(
         )
     }
 
+    fun catalogLabel(): String = catalog.name
+
     suspend fun refreshCatalog(): Int {
-        val fresh = CatalogMerge.missing(stations.names().toSet(), catalog.stations())
+        val fresh = CatalogMerge.missing(stations.names().toSet(), catalog.load())
         fresh.forEach { remote ->
             insertWithPorts(remote.toStation(), remote.toPorts())
         }

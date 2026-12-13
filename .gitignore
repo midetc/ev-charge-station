@@ -4,11 +4,15 @@
 /.idea/
 .DS_Store
 /build
+**/build/
 /captures
 .externalNativeBuild
 .cxx
 local.properties
-/app/build
+.kotlin/
+server/data/
+server/local.properties
+*.db
 *.apk
 report/node_modules/
 *.ap_

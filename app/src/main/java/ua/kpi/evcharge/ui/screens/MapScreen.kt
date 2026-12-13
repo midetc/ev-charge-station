@@ -47,7 +47,7 @@ fun MapScreen(viewModel: EvViewModel, onOpen: (Long) -> Unit) {
     ) {
         Text("Мапа", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(
-            "Схема Києва без ключа Google. Колір точки — статус станції.",
+            "Схема Києва за координатами зі сховища. Нові точки з’являються після оновлення каталогу.",
             color = MaterialTheme.colorScheme.secondary
         )
         Canvas(

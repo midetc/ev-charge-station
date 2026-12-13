@@ -9,9 +9,9 @@ import ua.kpi.evcharge.domain.PortRollup
 import ua.kpi.evcharge.domain.SessionCsv
 import ua.kpi.evcharge.domain.SessionState
 import ua.kpi.evcharge.domain.StationStatus
-import ua.kpi.evcharge.remote.CatalogMerge
-import ua.kpi.evcharge.remote.RemotePort
-import ua.kpi.evcharge.remote.RemoteStation
+import ua.kpi.evcharge.catalog.CatalogMerge
+import ua.kpi.evcharge.catalog.RemotePort
+import ua.kpi.evcharge.catalog.RemoteStation
 
 class Points58Test {
     @Test

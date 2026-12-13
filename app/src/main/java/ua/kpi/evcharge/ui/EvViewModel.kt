@@ -105,7 +105,12 @@ class EvViewModel(
         viewModelScope.launch {
             try {
                 val added = repository.refreshCatalog()
-                _message.value = if (added == 0) "Нових станцій у каталозі немає" else "Додано станцій: $added"
+                val source = repository.catalogLabel()
+                _message.value = if (added == 0) {
+                    "Нових станцій у каталозі немає ($source)"
+                } else {
+                    "Додано станцій: $added · $source"
+                }
             } catch (error: Exception) {
                 _message.value = "Каталог не прочитано: ${error.message ?: "помилка мережі"}"
             }
