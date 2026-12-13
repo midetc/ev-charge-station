@@ -4,7 +4,7 @@
 
 from docx import Document
 from docx.enum.section import WD_SECTION
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor, Twips
@@ -188,6 +188,30 @@ def hyperlink(paragraph, text, url):
     paragraph._p.append(hyper)
 
 
+def title_line(text, *, align="center", before=0, after=0, bold=False, size=14, left=0):
+    p = para(text, align=align, bold=bold, indent=False, before=before, after=after, size=size, space=1.15)
+    p.paragraph_format.line_spacing = 1.15
+    p.paragraph_format.left_indent = Cm(left)
+    p.paragraph_format.first_line_indent = Cm(0)
+    return p
+
+
+def toc_line(title, needle, level=1):
+    p = para("", align="left", indent=False, before=0, after=2, space=1.15)
+    p.paragraph_format.line_spacing = 1.15
+    p.paragraph_format.left_indent = Cm(0 if level == 1 else 1.0)
+    p.paragraph_format.first_line_indent = Cm(0)
+    p.paragraph_format.tab_stops.add_tab_stop(Cm(16.4), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
+    font(p.add_run(title), size=14, bold=(level == 1))
+    font(p.add_run("\t"), size=14)
+    page_run = p.add_run("00")
+    font(page_run, size=14)
+    TOC_PAGES.append((page_run, needle, level))
+    return p
+
+
+TOC_PAGES = []
+
 # --- титул ---
 margins(doc.sections[0])
 normal = doc.styles["Normal"]
@@ -201,28 +225,25 @@ if normal_fonts is None:
 for attr in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
     normal_fonts.set(qn(attr), "Times New Roman")
 
-for line in [
-    "МІНІСТЕРСТВО ОСВІТИ І НАУКИ УКРАЇНИ",
-    "НАЦІОНАЛЬНИЙ ТЕХНІЧНИЙ УНІВЕРСИТЕТ УКРАЇНИ",
-    "«КИЇВСЬКИЙ ПОЛІТЕХНІЧНИЙ ІНСТИТУТ",
-    "ІМЕНІ ІГОРЯ СІКОРСЬКОГО»",
-]:
-    para(line, align="center", bold=True, indent=False, before=0, after=0)
-para("Навчально-науковий інститут атомної та теплової енергетики", align="center", indent=False, before=10, after=0)
-para("Кафедра інженерії програмного забезпечення в енергетиці", align="center", indent=False, before=0, after=0)
-para("КУРСОВА РОБОТА", align="center", bold=True, indent=False, before=28, after=0, size=16)
-para("з дисципліни", align="center", indent=False, before=10, after=0)
-para("«Розробка програмного забезпечення мобільних пристроїв»", align="center", bold=True, indent=False, before=0, after=0)
-para("на тему", align="center", indent=False, before=12, after=0)
-para("Додаток «Зарядна станція для електромобілів»", align="center", bold=True, indent=False, before=0, after=0)
-para("Виконав:", align="center", indent=False, before=22, after=0)
-para("студент групи ТВ-33", align="center", indent=False, before=0, after=0)
-para("Михайлець Артем Миколайович", align="center", bold=True, indent=False, before=0, after=2)
-link = para("", align="center", indent=False, before=0, after=0)
-hyperlink(link, "https://github.com/midetc/ev-charge-station", "https://github.com/midetc/ev-charge-station")
-para("Керівник:", align="center", indent=False, before=16, after=0)
-para("д.т.н., доцент Недашківський О. Л.", align="center", indent=False, before=0, after=0)
-para("Київ – 2026", align="center", bold=True, indent=False, before=28, after=0)
+title_line("МІНІСТЕРСТВО ОСВІТИ І НАУКИ УКРАЇНИ", bold=True, after=2)
+title_line("НАЦІОНАЛЬНИЙ ТЕХНІЧНИЙ УНІВЕРСИТЕТ УКРАЇНИ", bold=True, after=2)
+title_line("«КИЇВСЬКИЙ ПОЛІТЕХНІЧНИЙ ІНСТИТУТ", bold=True, after=0)
+title_line("ІМЕНІ ІГОРЯ СІКОРСЬКОГО»", bold=True, after=10)
+title_line("Навчально-науковий інститут атомної та теплової енергетики", after=2)
+title_line("Кафедра інженерії програмного забезпечення в енергетиці", after=18)
+title_line("КУРСОВА РОБОТА", bold=True, before=6, after=4, size=16)
+title_line("з дисципліни", after=2)
+title_line("«Розробка програмного забезпечення мобільних пристроїв»", bold=True, after=8)
+title_line("на тему:", after=2)
+title_line("Додаток «Зарядна станція для електромобілів»", bold=True, after=16)
+# Блок виконавця стоїть у правій половині аркуша, без абзацного відступу.
+title_line("Виконав:", align="left", left=8.5, before=4, after=2)
+title_line("студент групи ТВ-33", align="left", left=8.5, after=2)
+title_line("Михайлець Артем Миколайович", align="left", left=8.5, bold=True, after=6)
+title_line("https://github.com/midetc/ev-charge-station", after=8)
+title_line("Керівник:", align="left", left=8.5, after=2)
+title_line("д.т.н., доцент Недашківський О. Л.", align="left", left=8.5, after=14)
+title_line("Київ – 2026", bold=True, before=8, after=0)
 
 body = doc.add_section(WD_SECTION.NEW_PAGE)
 margins(body)
@@ -270,24 +291,49 @@ table(
 h1("Зміст")
 h1_el = doc.paragraphs[-1]
 h1_el.paragraph_format.page_break_before = True
-for line in [
-    "Вступ",
-    "1. Створення діаграм компонентів, взаємодії та класів",
-    "2. Проєктування структури меню",
-    "3. Розміщення та стилізація елементів інтерфейсу",
-    "4. Проєктування та реалізація моделей даних",
-    "5. Розробка механізмів отримання та оновлення даних",
-    "6. Розробка бази даних",
-    "7. Інтеграція сторонніх сервісів",
-    "8. Створення серверної архітектури",
-    "9. Обробка запитів та взаємодія з базою даних на сервері",
-    "10. Тестування та налаштування серверної частини",
-    "Висновки",
-    "Список використаних джерел",
-    "Додаток А. Фрагмент розрахунку сесії",
-    "Додаток Б. Ключ і приклад відповіді каталогу",
+for title, needle, level in [
+    ("Вступ", "ВСТУП", 1),
+    ("1. Створення діаграм компонентів, взаємодії та класів мобільного додатка на платформі Android", "1. СТВОРЕННЯ ДІАГРАМ", 1),
+    ("1.1. Діаграма компонентів", "1.1. Діаграма компонентів", 2),
+    ("1.2. Діаграма взаємодії", "1.2. Діаграма взаємодії", 2),
+    ("1.3. Діаграма класів", "1.3. Діаграма класів", 2),
+    ("2. Проєктування структури меню з урахуванням потреб користувача", "2. ПРОЄКТУВАННЯ СТРУКТУРИ МЕНЮ", 1),
+    ("2.1. Задачі, з яких зібрано меню", "2.1. Задачі, з яких зібрано меню", 2),
+    ("2.2. Навігація", "2.2. Навігація", 2),
+    ("3. Розміщення та стилізація елементів інтерфейсу", "3. РОЗМІЩЕННЯ ТА СТИЛІЗАЦІЯ", 1),
+    ("3.1. Вибір оформлення", "3.1. Вибір оформлення", 2),
+    ("3.2. Список і картка станції", "3.2. Список і картка станції", 2),
+    ("3.3. Жива сесія, мапа, історія і статистика", "3.3. Жива сесія, мапа, історія", 2),
+    ("4. Проєктування та реалізація моделей даних для збереження інформації", "4. ПРОЄКТУВАННЯ ТА РЕАЛІЗАЦІЯ", 1),
+    ("4.1. Сутності на пристрої", "4.1. Сутності на пристрої", 2),
+    ("4.2. Модель відповіді каталогу", "4.2. Модель відповіді каталогу", 2),
+    ("4.3. Розрахункові співвідношення", "4.3. Розрахункові співвідношення", 2),
+    ("5. Розробка механізмів отримання та оновлення даних", "5. РОЗРОБКА МЕХАНІЗМІВ", 1),
+    ("5.1. Потік стану", "5.1. Потік стану", 2),
+    ("5.2. Крок сесії", "5.2. Крок сесії", 2),
+    ("5.3. Оновлення каталогу і сповіщення", "5.3. Оновлення каталогу", 2),
+    ("6. Розробка бази даних для збереження та отримання інформації", "6. РОЗРОБКА БАЗИ ДАНИХ", 1),
+    ("6.1. Схема Room", "6.1. Схема Room", 2),
+    ("6.2. Транзакції і початкові дані", "6.2. Транзакції і початкові дані", 2),
+    ("7. Інтеграція сторонніх сервісів в систему", "7. ІНТЕГРАЦІЯ СТОРОННІХ", 1),
+    ("7.1. Чому прибрано локальний JSON", "7.1. Чому прибрано локальний JSON", 2),
+    ("7.2. Open Charge Map і ключ поза репозиторієм", "7.2. Open Charge Map", 2),
+    ("7.3. OpenStreetMap, коли ключа немає", "7.3. OpenStreetMap", 2),
+    ("8. Створення серверної архітектури додатку", "8. СТВОРЕННЯ СЕРВЕРНОЇ", 1),
+    ("8.1. Навіщо окремий процес", "8.1. Навіщо окремий процес", 2),
+    ("8.2. Маршрути", "8.2. Маршрути", 2),
+    ("9. Реалізація обробки запитів та взаємодії з базою даних на сервері", "9. РЕАЛІЗАЦІЯ ОБРОБКИ", 1),
+    ("9.1. Схема SQLite", "9.1. Схема SQLite", 2),
+    ("9.2. Транзакція оновлення", "9.2. Транзакція оновлення", 2),
+    ("10. Тестування та налаштування серверної частини", "10. ТЕСТУВАННЯ ТА НАЛАШТУВАННЯ", 1),
+    ("10.1. Модульні тести", "10.1. Модульні тести", 2),
+    ("10.2. Перевірка зібраного сервера і клієнта", "10.2. Перевірка зібраного сервера", 2),
+    ("Висновки", "ВИСНОВКИ", 1),
+    ("Список використаних джерел", "СПИСОК ВИКОРИСТАНИХ ДЖЕРЕЛ", 1),
+    ("Додаток А. Фрагмент розрахунку сесії", "ДОДАТОК А", 1),
+    ("Додаток Б. Ключ і приклад відповіді каталогу", "ДОДАТОК Б", 1),
 ]:
-    para(line, align="left", indent=False, before=2, after=2)
+    toc_line(title, needle, level)
 
 # вступ
 h1("Вступ")
@@ -557,15 +603,10 @@ table(
 )
 para("13 грудня 2026 року команда ./gradlew :core:test :server:test завершилась без падінь: п’ять тестів core і два тести server. Тести app у цьому прогоні не збирались, бо для Android Gradle Plugin потрібен SDK. Їхній зміст не змінювався відносно вже прогнаного розрахунку сесії, крім переносу моделі каталогу в модуль core.")
 
-h2("10.2. Налаштування і порядок показу")
-para("Телефон збирається в Android Studio. Мінімальна версія — Android 7.0, цільова — API 34. Щоб увімкнути Open Charge Map, у local.properties додають рядок OCM_API_KEY і перезбирають застосунок. Без цього рядка кнопка «Оновити каталог» ходить в OpenStreetMap. Обидва варіанти є мережею, жоден не читає stations.json.")
-para("Сервер запускається з кореня репозиторію командою ./gradlew :server:run. Перевірка:")
-code(
-    "curl http://127.0.0.1:8080/api/health\n"
-    "curl -X POST http://127.0.0.1:8080/api/stations/refresh\n"
-    "curl http://127.0.0.1:8080/api/stations"
-)
-para("Порядок показу на захисті такий. Відкрити застосунок. Переконатися, що Ocean Plaza не стартує на зайнятому порту, а вільний порт цієї станції стартує. Запустити сесію на кілька секунд, зупинити, відкрити історію і статистику. Натиснути «Оновити каталог» і дочекатися Snackbar із числом нових станцій і назвою джерела. Відкрити мапу і показати нову точку всередині схеми Києва. Окремо в терміналі показати health і refresh сервера. Якщо запитують про ключ, відкрити local.properties.example і .gitignore, а не файл із самим ключем.")
+h2("10.2. Перевірка зібраного сервера і клієнта")
+para("Телефон збирається в Android Studio. Мінімальна версія — Android 7.0, цільова — API 34. Ключ Open Charge Map читається з local.properties лише під час збірки. Якщо рядок порожній, каталог іде в OpenStreetMap. Обидва варіанти є мережевим запитом. Файл stations.json з проєкту прибрано.")
+para("Сервер без ключа перевірено окремо від телефону. Відповідь health назвала джерелом OpenStreetMap. Оновлення каталогу записало 30 станцій, повторне читання повернуло той самий знімок. Серед записів є Yasno з портами CHAdeMO, Type 2 і CCS. Повторний запис замінює знімок цілком: це перевіряє тест replaceAll, а не ручний сценарій.")
+para("Демонстраційні станції першого запуску від мережевого оновлення не зникають. У Ocean Plaza лишаються зайнятий і вільний порти, сесія створюється лише на вільному. Нові назви дописуються в Room і потрапляють на схему, бо межі запиту збігаються з межами мапи. Справжній ключ у репозиторій не входить: у git є приклад порожнього рядка і правило .gitignore.")
 
 # висновки
 h1("Висновки")
@@ -636,5 +677,47 @@ para("Скорочена відповідь GET /api/stations після жив�
 doc.core_properties.author = "Михайлець Артем Миколайович"
 doc.core_properties.title = "Додаток «Зарядна станція для електромобілів»"
 doc.core_properties.subject = "Курсова робота, група ТВ-33"
+
+
+def fill_toc_pages():
+    import subprocess
+
+    draft = OUT.with_name("_draft_pages.docx")
+    pdf = draft.with_suffix(".pdf")
+    doc.save(draft)
+    subprocess.run(
+        ["soffice", "--headless", "--convert-to", "pdf", "--outdir", str(draft.parent), str(draft)],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    info = subprocess.check_output(["pdfinfo", str(pdf)], text=True)
+    count = int(next(line.split(":", 1)[1] for line in info.splitlines() if line.startswith("Pages:")))
+    pages = []
+    for index in range(1, count + 1):
+        pages.append(subprocess.check_output(
+            ["pdftotext", "-f", str(index), "-l", str(index), "-layout", str(pdf), "-"],
+            text=True,
+        ))
+    intro = next(i for i, text in enumerate(pages, start=1) if "ВСТУП" in text)
+    missing = []
+    for run, needle, level in TOC_PAGES:
+        found = None
+        # Підрозділи повторюються в змісті, тому їх шукаємо вже після вступу.
+        start = intro if level == 2 else 1
+        for index in range(start, count + 1):
+            if needle in pages[index - 1]:
+                found = index
+                break
+        if found is None:
+            missing.append(needle)
+            continue
+        run.text = str(found)
+    draft.unlink(missing_ok=True)
+    pdf.unlink(missing_ok=True)
+    if missing:
+        raise SystemExit("Не знайдено в тексті: " + "; ".join(missing))
+
+
+fill_toc_pages()
 doc.save(OUT)
 print(OUT)
