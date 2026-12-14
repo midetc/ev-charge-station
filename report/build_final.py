@@ -196,18 +196,73 @@ def title_line(text, *, align="center", before=0, after=0, bold=False, size=14, 
     return p
 
 
-def toc_line(title, needle, level=1):
-    p = para("", align="left", indent=False, before=0, after=2, space=1.15)
-    p.paragraph_format.line_spacing = 1.15
-    p.paragraph_format.left_indent = Cm(0 if level == 1 else 1.0)
-    p.paragraph_format.first_line_indent = Cm(0)
-    p.paragraph_format.tab_stops.add_tab_stop(Cm(16.4), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
-    font(p.add_run(title), size=14, bold=(level == 1))
-    font(p.add_run("\t"), size=14)
-    page_run = p.add_run("00")
-    font(page_run, size=14)
-    TOC_PAGES.append((page_run, needle, level))
-    return p
+def no_borders(tbl):
+    tbl_pr = tbl._tbl.tblPr
+    borders = OxmlElement("w:tblBorders")
+    for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        el = OxmlElement(f"w:{edge}")
+        el.set(qn("w:val"), "nil")
+        borders.append(el)
+    tbl_pr.append(borders)
+
+
+def toc_table(entries):
+    tbl = doc.add_table(rows=len(entries), cols=2)
+    tbl.autofit = False
+    no_borders(tbl)
+    for index, (title, needle, level) in enumerate(entries):
+        title_cell, page_cell = tbl.rows[index].cells
+        title_cell.width = Cm(14.9)
+        page_cell.width = Cm(1.6)
+        title_p = title_cell.paragraphs[0]
+        title_p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        title_p.paragraph_format.space_before = Pt(1)
+        title_p.paragraph_format.space_after = Pt(1)
+        title_p.paragraph_format.line_spacing = 1.15
+        title_p.paragraph_format.left_indent = Cm(0.8 if level == 2 else 0)
+        title_p.paragraph_format.first_line_indent = Cm(0)
+        font(title_p.add_run(title), size=14, bold=(level == 1))
+        page_p = page_cell.paragraphs[0]
+        page_p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        page_p.paragraph_format.space_before = Pt(1)
+        page_p.paragraph_format.space_after = Pt(1)
+        page_p.paragraph_format.line_spacing = 1.15
+        page_p.paragraph_format.first_line_indent = Cm(0)
+        page_run = page_p.add_run("00")
+        font(page_run, size=14)
+        TOC_PAGES.append((page_run, needle, level))
+    return tbl
+
+
+def signature_block():
+    tbl = doc.add_table(rows=1, cols=2)
+    tbl.autofit = False
+    no_borders(tbl)
+    left, right = tbl.rows[0].cells
+    left.width = Cm(6.5)
+    right.width = Cm(10.0)
+    left.paragraphs[0].text = ""
+    lines = [
+        ("Виконав:", False, 14),
+        ("студент групи ТВ-33", False, 14),
+        ("Михайлець Артем Миколайович", True, 14),
+        ("https://github.com/midetc/ev-charge-station", False, 11),
+        ("", False, 14),
+        ("Керівник:", False, 14),
+        ("д.т.н., доцент Недашківський О. Л.", False, 14),
+    ]
+    first = True
+    for text, bold, size in lines:
+        p = right.paragraphs[0] if first else right.add_paragraph()
+        first = False
+        p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(2)
+        p.paragraph_format.line_spacing = 1.15
+        p.paragraph_format.left_indent = Cm(0)
+        p.paragraph_format.first_line_indent = Cm(0)
+        if text:
+            font(p.add_run(text), size=size, bold=bold)
 
 
 TOC_PAGES = []
@@ -235,15 +290,9 @@ title_line("КУРСОВА РОБОТА", bold=True, before=6, after=4, size=16)
 title_line("з дисципліни", after=2)
 title_line("«Розробка програмного забезпечення мобільних пристроїв»", bold=True, after=8)
 title_line("на тему:", after=2)
-title_line("Додаток «Зарядна станція для електромобілів»", bold=True, after=16)
-# Блок виконавця стоїть у правій половині аркуша, без абзацного відступу.
-title_line("Виконав:", align="left", left=8.5, before=4, after=2)
-title_line("студент групи ТВ-33", align="left", left=8.5, after=2)
-title_line("Михайлець Артем Миколайович", align="left", left=8.5, bold=True, after=6)
-title_line("https://github.com/midetc/ev-charge-station", after=8)
-title_line("Керівник:", align="left", left=8.5, after=2)
-title_line("д.т.н., доцент Недашківський О. Л.", align="left", left=8.5, after=14)
-title_line("Київ – 2026", bold=True, before=8, after=0)
+title_line("Додаток «Зарядна станція для електромобілів»", bold=True, after=14)
+signature_block()
+title_line("Київ – 2026", bold=True, before=28, after=0)
 
 body = doc.add_section(WD_SECTION.NEW_PAGE)
 margins(body)
@@ -280,7 +329,7 @@ table(
         ["4", "Моделі станції, порту і сесії"],
         ["5", "Оновлення сесії, каталогу і сповіщення"],
         ["6", "База Room на пристрої"],
-        ["7", "Open Charge Map і OpenStreetMap через Retrofit"],
+        ["7", "Каталог OpenStreetMap, запасний запит з ключем"],
         ["8", "Сервер Ktor"],
         ["9", "Запити сервера і SQLite"],
         ["10", "Модульні тести і перевірка сервера"],
@@ -291,7 +340,7 @@ table(
 h1("Зміст")
 h1_el = doc.paragraphs[-1]
 h1_el.paragraph_format.page_break_before = True
-for title, needle, level in [
+toc_table([
     ("Вступ", "ВСТУП", 1),
     ("1. Створення діаграм компонентів, взаємодії та класів мобільного додатка на платформі Android", "1. СТВОРЕННЯ ДІАГРАМ", 1),
     ("1.1. Діаграма компонентів", "1.1. Діаграма компонентів", 2),
@@ -316,9 +365,9 @@ for title, needle, level in [
     ("6.1. Схема Room", "6.1. Схема Room", 2),
     ("6.2. Транзакції і початкові дані", "6.2. Транзакції і початкові дані", 2),
     ("7. Інтеграція сторонніх сервісів в систему", "7. ІНТЕГРАЦІЯ СТОРОННІХ", 1),
-    ("7.1. Запит каталогу", "7.1. Запит каталогу", 2),
-    ("7.2. Поля відповіді Open Charge Map", "7.2. Поля відповіді", 2),
-    ("7.3. OpenStreetMap, коли ключа немає", "7.3. OpenStreetMap", 2),
+    ("7.1. Каталог без ключа", "7.1. Каталог без ключа", 2),
+    ("7.2. Поля відповіді", "7.2. Поля відповіді", 2),
+    ("7.3. Запит з ключем", "7.3. Запит з ключем", 2),
     ("8. Створення серверної архітектури додатку", "8. СТВОРЕННЯ СЕРВЕРНОЇ", 1),
     ("8.1. Навіщо окремий процес", "8.1. Навіщо окремий процес", 2),
     ("8.2. Маршрути", "8.2. Маршрути", 2),
@@ -332,8 +381,7 @@ for title, needle, level in [
     ("Список використаних джерел", "СПИСОК ВИКОРИСТАНИХ ДЖЕРЕЛ", 1),
     ("Додаток А. Фрагмент розрахунку сесії", "ДОДАТОК А", 1),
     ("Додаток Б. Ключ і приклад відповіді каталогу", "ДОДАТОК Б", 1),
-]:
-    toc_line(title, needle, level)
+])
 
 # вступ
 h1("Вступ")
@@ -341,7 +389,7 @@ para("Водію електромобіля перед під’їздом до 
 para("Об’єкт роботи — процес заряджання тягової батареї на станції змінного або постійного струму. Предмет — клієнт на Android і невеликий сервер каталогу, які разом показують порти, рахують сесію і підвантажують точки з відкритого джерела.")
 para("Мета — зібрати прототип, у якому від списку станцій можна дійти до історії сесії, а каталог точок читається мережевим запитом.")
 para("Реального контролера станції і протоколу OCPP у роботі немає. Сесія відтворюється на телефоні за потужністю порту, ємністю батареї і тарифом. Для навчального прототипу цього достатньо: перевіряються розрахунок, інтерфейс і мережевий каталог, а не зв’язок із залізом.")
-para("Застосунок написано мовою Kotlin. Екрани зібрано на Jetpack Compose, стан тримає один ViewModel, локальні дані лежать у Room. Каталог читає Retrofit. Якщо в збірці є ключ Open Charge Map, запит іде туди. Якщо ключа немає, той самий клієнт читає зарядні станції Києва з OpenStreetMap через Overpass API. Окремий процес на Ktor складає той самий каталог у SQLite. Ключ у git не входить.")
+para("Застосунок написано мовою Kotlin. Екрани зібрано на Jetpack Compose, стан тримає один ViewModel, локальні дані лежать у Room. Каталог читає Retrofit з OpenStreetMap, ключ для цього не потрібен. Якщо в local.properties задано ключ, той самий клієнт замість цього йде в Open Charge Map. Окремий процес на Ktor складає той самий каталог у SQLite.")
 para("Повний код лежить у репозиторії https://github.com/midetc/ev-charge-station. Посилання продубльовано на титульному аркуші під прізвищем.")
 
 # 1
@@ -477,28 +525,8 @@ para("Правило зведення статусу таке. Якщо хоч �
 
 # 7
 h1("7. Інтеграція сторонніх сервісів в систему")
-h2("7.1. Запит каталогу")
-para("Каталог для меж Києва читається так:")
-code(
-    "GET https://api.openchargemap.io/v3/poi/\n"
-    "    ?output=json\n"
-    "    &boundingbox=(50.36,30.32),(50.52,30.66)\n"
-    "    &maxresults=25\n"
-    "    &compact=false\n"
-    "    &verbose=false\n"
-    "    &countrycode=UA\n"
-    "X-API-Key: значення OCM_API_KEY"
-)
-para("Ключ стоїть тільки в заголовку. Його записують у local.properties, цей файл перелічено в .gitignore, у репозиторії лежить приклад із порожнім рядком. Gradle під час збірки переносить значення в BuildConfig. Сервер читає те саме ім’я зі змінної середовища або з local.properties і в журнал саме значення не пише.")
-para("З відповіді клієнт збирає картки: назва, адреса, роз’єми, потужність і тариф. На рисунку 7.1 це видно на точках Yasno, Ionity, Тока, AutoEnterprise № 345 і Quick Power. У Yasno три різні роз’єми: CHAdeMO 50 кВт, Type 2 22 кВт і CCS 50 кВт. Ті самі координати стоять на схемі Києва, рисунок 7.2.")
-figure(SHOT / "catalog_cards.png", "Рисунок 7.1 – Картки станцій, зібрані з відповіді каталогу", 15.2)
-figure(SHOT / "catalog_map.png", "Рисунок 7.2 – Точки каталогу в межах схеми Києва", 14.5)
-
-h2("7.2. Поля відповіді Open Charge Map")
-para("З AddressInfo беруться назва, адреса, широта і довгота. З Connections — тип роз’єму, PowerKW і кількість. З’єднання, у якого StatusType.IsOperational дорівнює false, стає несправним портом. Тариф читається з UsageCost: слово free або «безкоштовно» дає 0 грн, число від 0 до 200 береться як ціна за кіловат-годину. Якщо числа в полі немає, у картці лишається 13 грн/кВт·год: у джерелі тарифу в гривнях часто немає.")
-
-h2("7.3. OpenStreetMap, коли ключа немає")
-para("Overpass приймає запит мовою QL. Клієнт шукає вузли і лінії з тегом amenity=charging_station у тих самих межах, що й схема Києва, і просить не більше 30 об’єктів:")
+h2("7.1. Каталог без ключа")
+para("Без ключа каталог читається з OpenStreetMap. Клієнт шукає зарядні станції в тих самих межах, що й схема Києва, і бере не більше 30 об’єктів:")
 code(
     "[out:json][timeout:25];\n"
     "(\n"
@@ -507,9 +535,24 @@ code(
     ");\n"
     "out center 30;"
 )
-para("Запит іде методом POST на /api/interpreter. Дзеркала перебираються по черзі: overpass.openstreetmap.fr, далі overpass.kumi.systems, далі overpass.osm.ch. Відповідь, яка не починається з JSON, пропускається. У заголовку User-Agent стоїть EvChargeCoursework/1.0 (KPI TV-33; educational), щоб публічний сервіс бачив навчальний клієнт, а не порожній агент.")
-para("Назва береться з name:uk, потім з name, brand або operator. Якщо імені немає, точка називається «Станція OSM» і номер об’єкта. Розетки читаються з тегів socket:*. Кількість — значення тега, потужність — з socket:*:output або з добутку напруги і струму. Для трифазного струму вигляду 3x32 використовується формула √3 · U · I / 1000. Якщо тегів потужності немає, для CCS і CHAdeMO ставиться 50 кВт, для Type 2 — 22 кВт. Доступ access=no дає статус несправності. Тег fee=no дає нульовий тариф, інакше знову 13 грн/кВт·год.")
-para("Якщо в тегах розетки немає напруги і струму, для CCS і CHAdeMO береться 50 кВт, для Type 2 — 22 кВт. Розрахунок з тегів перевірено окремо: 400 В і струм 3x32 А дають близько 22,2 кВт. Рисунки 7.1 і 7.2 зібрані з відповіді Overpass для цього вікна: Yasno має CHAdeMO і CCS по 50 кВт, координати 50,4299 і 30,3565.")
+para("Запит іде методом POST на /api/interpreter. З відповіді зібрано картки на рисунку 7.1 і точки на рисунку 7.2. Серед них Yasno, Ionity, Тока, AutoEnterprise № 345 і Quick Power. У Yasno три роз’єми: CHAdeMO 50 кВт, Type 2 22 кВт і CCS 50 кВт, координати 50,4299 і 30,3565.")
+figure(SHOT / "catalog_cards.png", "Рисунок 7.1 – Станції з каталогу OpenStreetMap", 15.2)
+figure(SHOT / "catalog_map.png", "Рисунок 7.2 – Ті самі станції на схемі Києва", 14.5)
+
+h2("7.2. Поля відповіді")
+para("Назва береться з name:uk, потім з name, brand або operator. Розетки читаються з тегів socket:*. Кількість — значення тега, потужність — з socket:*:output або з добутку напруги і струму. Для трифазного струму вигляду 3x32 використовується формула √3 · U · I / 1000. Якщо напруги і струму в тегах немає, для CCS і CHAdeMO береться 50 кВт, для Type 2 — 22 кВт. Окремо перевірено: 400 В і струм 3x32 А дають близько 22,2 кВт. Тег fee=no дає нульовий тариф, інакше в картці стоїть 13 грн/кВт·год. Доступ access=no позначає порт несправним.")
+
+h2("7.3. Запит з ключем")
+para("Якщо в local.properties задано OCM_API_KEY, той самий клієнт замість OpenStreetMap викликає Open Charge Map:")
+code(
+    "GET https://api.openchargemap.io/v3/poi/\n"
+    "    ?output=json\n"
+    "    &boundingbox=(50.36,30.32),(50.52,30.66)\n"
+    "    &maxresults=25\n"
+    "    &countrycode=UA\n"
+    "X-API-Key: значення з local.properties"
+)
+para("Ключ стоїть у заголовку. Файл local.properties у репозиторій не входить, у git є лише приклад із порожнім рядком. Gradle переносить значення в BuildConfig. З AddressInfo беруться назва, адреса і координати, з Connections — тип роз’єму, PowerKW і кількість. Картки на екрані від цього не змінюються: міняється лише джерело списку.")
 
 # 8
 h1("8. Створення серверної архітектури додатку")
@@ -612,7 +655,7 @@ h1("Висновки")
 para("За розділом 1 зафіксовано склад застосунку трьома видами діаграм. Стрілки класів доведено до рамок. Окремо показано, як каталог доходить від кнопки до Room і як сесія стартує на конкретному порту.")
 para("За розділами 2 і 3 меню зібрано з задач водія: список, каталог, мапа, картка порту, історія і статистика. Оформлення одне, світле, статус читається кольором і на картці, і на схемі.")
 para("За розділами 4–6 дані зведено до станції, порту і сесії. SOC не зберігається окремо від енергії. Крок сесії йде раз на секунду під спільним блокуванням зі зупинкою. Room тримає три таблиці, старт і стоп сесії виконуються транзакцією.")
-para("За розділом 7 каталог читається запитом із заголовком X-API-Key. Ключ лежить поза репозиторієм. З відповіді зібрано картки станцій і точки на схемі Києва: у Yasno є CHAdeMO, Type 2 і CCS.")
+para("За розділом 7 каталог без ключа читається з OpenStreetMap. Картки і схема зібрані з цієї відповіді: у Yasno є CHAdeMO, Type 2 і CCS. Якщо задано ключ, той самий клієнт іде в Open Charge Map. Ключ у репозиторій не входить.")
 para("За розділами 8–10 той самий клієнт піднято на сервері Ktor. Сервер замінює знімок каталогу в SQLite однією транзакцією і віддає його трьома маршрутами. Модульні тести core і server пройдені. Телефонна сесія зарядки при цьому лишається локальною: сервер не підміняє розрахунок і не потребує облікового запису оператора.")
 
 # джерела
