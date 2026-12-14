@@ -69,6 +69,9 @@ interface SessionDao {
     @Query("SELECT * FROM sessions WHERE state = 'ACTIVE' LIMIT 1")
     suspend fun getActive(): ChargingSession?
 
+    @Query("SELECT COUNT(*) FROM sessions WHERE state != 'ACTIVE'")
+    suspend fun finishedCount(): Int
+
     @Insert
     suspend fun insert(session: ChargingSession): Long
 

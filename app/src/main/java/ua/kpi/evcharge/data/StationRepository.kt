@@ -29,9 +29,12 @@ class StationRepository(
     suspend fun getPort(id: Long): ChargePort? = if (id == 0L) null else ports.getById(id)
 
     suspend fun prepare() {
-        if (stations.count() > 0) return
-        demoStations().forEach { (station, portList) -> insertWithPorts(station, portList) }
-        seedHistory()
+        if (stations.count() == 0) {
+            demoStations().forEach { (station, portList) -> insertWithPorts(station, portList) }
+        }
+        if (sessions.finishedCount() == 0) {
+            seedHistory()
+        }
     }
 
     private suspend fun seedHistory() {
