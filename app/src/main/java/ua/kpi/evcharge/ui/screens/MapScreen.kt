@@ -20,9 +20,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import ua.kpi.evcharge.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ua.kpi.evcharge.data.ChargingStation
@@ -30,10 +33,11 @@ import ua.kpi.evcharge.domain.StationStatus
 import ua.kpi.evcharge.ui.EvViewModel
 import ua.kpi.evcharge.ui.components.statusColor
 
-private const val MIN_LAT = 50.36
-private const val MAX_LAT = 50.52
-private const val MIN_LON = 30.32
-private const val MAX_LON = 30.66
+// Кути фрагмента OpenStreetMap, який лежить у drawable/kyiv_map.png.
+private const val MIN_LAT = 50.34546
+private const val MAX_LAT = 50.541363
+private const val MIN_LON = 30.27832
+private const val MAX_LON = 30.673828
 
 @Composable
 fun MapScreen(viewModel: EvViewModel, onOpen: (Long) -> Unit) {
@@ -47,9 +51,10 @@ fun MapScreen(viewModel: EvViewModel, onOpen: (Long) -> Unit) {
     ) {
         Text("Мапа", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(
-            "Схема Києва за координатами зі сховища. Нові точки з’являються після оновлення каталогу.",
+            "Карта Києва. Точки стоять за збереженими координатами.",
             color = MaterialTheme.colorScheme.secondary
         )
+        val map = ImageBitmap.imageResource(R.drawable.kyiv_map)
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -61,19 +66,24 @@ fun MapScreen(viewModel: EvViewModel, onOpen: (Long) -> Unit) {
                     }
                 }
         ) {
-            drawRect(Color(0xFFE7F2EC))
-            val river = Path().apply {
-                moveTo(size.width * 0.58f, 0f)
-                quadraticBezierTo(size.width * 0.46f, size.height * 0.45f, size.width * 0.62f, size.height)
-            }
-            drawPath(river, Color(0xFF8FB8D6), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 18f))
+            drawImage(
+                map,
+                dstOffset = IntOffset.Zero,
+                dstSize = IntSize(size.width.toInt(), size.height.toInt())
+            )
             stations.forEach { station ->
                 val at = project(station, size.width, size.height)
                 val color = statusColor(station.status)
-                drawCircle(color.copy(alpha = 0.25f), radius = 28f, center = at)
-                drawCircle(color, radius = 12f, center = at)
+                drawCircle(color.copy(alpha = 0.25f), radius = 22f, center = at)
+                drawCircle(androidx.compose.ui.graphics.Color.White, radius = 8f, center = at)
+                drawCircle(color, radius = 5.5f, center = at)
             }
         }
+        Text(
+            "© OpenStreetMap",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
         if (chosen != null) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -90,8 +100,8 @@ fun MapScreen(viewModel: EvViewModel, onOpen: (Long) -> Unit) {
 }
 
 private fun project(station: ChargingStation, width: Float, height: Float): Offset {
-    val x = ((station.longitude - MIN_LON) / (MAX_LON - MIN_LON)).toFloat().coerceIn(0.04f, 0.96f)
-    val y = ((MAX_LAT - station.latitude) / (MAX_LAT - MIN_LAT)).toFloat().coerceIn(0.04f, 0.96f)
+    val x = ((station.longitude - MIN_LON) / (MAX_LON - MIN_LON)).toFloat().coerceIn(0f, 1f)
+    val y = ((MAX_LAT - station.latitude) / (MAX_LAT - MIN_LAT)).toFloat().coerceIn(0f, 1f)
     return Offset(x * width, y * height)
 }
 
